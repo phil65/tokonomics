@@ -236,6 +236,32 @@ async def calculate_token_cost(
         TokenCosts | None: Detailed cost breakdown if pricing data available.
             ``input_cost`` includes the cache read and write costs.
     """
+    return await _token_cost(
+        model,
+        input_tokens,
+        output_tokens,
+        cache_read_tokens=cache_read_tokens,
+        cache_write_tokens=cache_write_tokens,
+        cache_timeout=cache_timeout,
+    )
+
+
+async def _token_cost(
+    model: str,
+    input_tokens: int | None,
+    output_tokens: int | None,
+    *,
+    cache_read_tokens: int | None = None,
+    cache_write_tokens: int | None = None,
+    cache_timeout: int = _CACHE_TIMEOUT,
+    requests: int = 1,
+) -> TokenCosts | None:
+    """`calculate_token_cost` for the usage of ``requests`` requests.
+
+    Tiered prices apply per request: the tier is chosen by the input tokens of an
+    average request (the sum of several requests can be above a threshold that none
+    of them reached).
+    """
     costs = await get_model_costs(model, cache_timeout=cache_timeout)
     if not costs:
         logger.debug("No costs found for model %r", model)
@@ -245,7 +271,7 @@ async def calculate_token_cost(
     output_count = output_tokens or 0
     read_count = cache_read_tokens or 0
     write_count = cache_write_tokens or 0
-    prices = _tier_prices(costs, input_count)
+    prices = _tier_prices(costs, input_count // max(requests, 1))
     input_price = prices["input_cost_per_token"]
     uncached = max(input_count - read_count - write_count, 0)
     input_cost = (

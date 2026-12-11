@@ -188,3 +188,25 @@ async def test_failed_refresh_is_not_retried_on_every_lookup(
 
 async def _prices() -> dict[str, Any]:
     return PRICES
+
+
+async def test_pydantic_run_usage_tiers_per_request(fetches):
+    # A run's usage sums its requests: two requests of 150k input tokens each were
+    # billed at the price above 200k tokens, which neither request reached.
+    @dataclass
+    class FakeRunUsage:
+        input_tokens: int
+        output_tokens: int
+        requests: int
+
+        @property
+        def total_tokens(self) -> int:
+            return self.input_tokens + self.output_tokens
+
+    costs = await calculate_pydantic_cost("gemini-x", FakeRunUsage(300_000, 2000, 2))
+    assert costs is not None
+    assert costs.input_cost == Decimal("0.3")
+    assert costs.output_cost == Decimal("0.004")
+    one_big = await calculate_pydantic_cost("gemini-x", FakeRunUsage(300_000, 2000, 1))
+    assert one_big is not None
+    assert one_big.input_cost == Decimal("0.6")

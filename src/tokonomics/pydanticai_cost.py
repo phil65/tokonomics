@@ -3,7 +3,7 @@
 import logging
 from typing import TYPE_CHECKING, Protocol, overload, runtime_checkable
 
-from tokonomics.core import calculate_token_cost
+from tokonomics.core import _token_cost
 
 
 if TYPE_CHECKING:
@@ -66,7 +66,7 @@ async def calculate_pydantic_cost(
         logger.debug("No usage information provided")
         return None
 
-    return await calculate_token_cost(
+    return await _token_cost(
         model=model,
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,
@@ -74,4 +74,6 @@ async def calculate_pydantic_cost(
         cache_read_tokens=getattr(usage, "cache_read_tokens", 0),
         cache_write_tokens=getattr(usage, "cache_write_tokens", 0),
         cache_timeout=cache_timeout,
+        # A RunUsage sums the requests of a run; tiered prices apply per request.
+        requests=getattr(usage, "requests", 1) or 1,
     )
