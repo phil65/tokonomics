@@ -139,3 +139,52 @@ async def test_failed_refresh_keeps_stale_table(fetches, monkeypatch: pytest.Mon
     monkeypatch.setattr(core, "get_json", failing)
     now[0] += 120
     assert await core.get_model_costs("gpt-4o", cache_timeout=60) is not None
+
+
+async def test_failed_download_is_not_retried_on_every_lookup(
+    fetches, monkeypatch: pytest.MonkeyPatch
+):
+    # Offline, each lookup waited for its own failing download of the price table.
+    now = [1000.0]
+    monkeypatch.setattr(core, "_now", lambda: now[0])
+    failures: list[int] = []
+
+    async def failing(url: str, **kwargs: Any) -> dict[str, Any]:
+        failures.append(1)
+        raise OSError("offline")
+
+    monkeypatch.setattr(core, "get_json", failing)
+    for _ in range(3):
+        assert await core.get_model_costs("gpt-4o") is None
+    assert len(failures) == 1
+    now[0] += core._RETRY_AFTER + 1
+    assert await core.get_model_costs("gpt-4o") is None
+    assert len(failures) == 2  # noqa: PLR2004
+
+
+async def test_failed_refresh_is_not_retried_on_every_lookup(
+    fetches, monkeypatch: pytest.MonkeyPatch
+):
+    now = [1000.0]
+    monkeypatch.setattr(core, "_now", lambda: now[0])
+    assert await core.get_model_costs("gpt-4o", cache_timeout=60) is not None
+    failures: list[int] = []
+
+    async def failing(url: str, **kwargs: Any) -> dict[str, Any]:
+        failures.append(1)
+        raise OSError("offline")
+
+    monkeypatch.setattr(core, "get_json", failing)
+    now[0] += 120
+    for _ in range(3):
+        assert await core.get_model_costs("gpt-4o", cache_timeout=60) is not None
+    assert len(failures) == 1
+    # Back online: the next attempt after the pause loads the new table
+    monkeypatch.setattr(core, "get_json", lambda url, **kwargs: _prices())
+    now[0] += core._RETRY_AFTER + 1
+    assert await core.get_model_costs("gpt-4o", cache_timeout=60) is not None
+    assert core._failed_at is None
+
+
+async def _prices() -> dict[str, Any]:
+    return PRICES

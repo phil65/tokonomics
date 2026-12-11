@@ -40,8 +40,13 @@ class _PriceTable:
     """Lower-cased model name -> LiteLLM entry."""
 
 
+_RETRY_AFTER = 60.0
+"""Seconds after a failed download before the next one is tried."""
+
 _now = time.monotonic
 _table: _PriceTable | None = None
+_failed_at: float | None = None
+"""``_now()`` of the last failed download (None after a successful one)."""
 _inflight: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Task[_PriceTable]] = (
     weakref.WeakKeyDictionary()
 )
@@ -55,9 +60,10 @@ def _is_testing() -> bool:
 
 def reset_cache() -> None:
     """Clear all cached pricing and limit data."""
-    global _table
+    global _table, _failed_at
     with _lock:
         _table = None
+        _failed_at = None
 
 
 async def _download_table(cache_timeout: int) -> _PriceTable:
@@ -80,12 +86,20 @@ async def _get_table(cache_timeout: int) -> _PriceTable:
     """Return the LiteLLM table, downloading it once per ``cache_timeout``.
 
     Concurrent callers on one loop share a single download. If a refresh fails while an
-    older table exists, the old one is kept (and retried on the next call).
+    older table exists, the old one is kept. After a failed download the next one is
+    tried ``_RETRY_AFTER`` seconds later: until then callers get the old table, or an
+    error without waiting for the network again (offline, every cost lookup waited
+    for its own failing download).
     """
-    global _table
+    global _table, _failed_at
     table = _table
     if table is not None and _now() - table.loaded_at < cache_timeout:
         return table
+    if (failed_at := _failed_at) is not None and _now() - failed_at < _RETRY_AFTER:
+        if table is not None:
+            return table
+        msg = f"Downloading the LiteLLM prices failed less than {_RETRY_AFTER:.0f} s ago"
+        raise RuntimeError(msg)
     loop = asyncio.get_running_loop()
     with _lock:
         task = _inflight.get(loop)
@@ -95,12 +109,15 @@ async def _get_table(cache_timeout: int) -> _PriceTable:
     try:
         new_table = await asyncio.shield(task)
     except Exception:
+        with _lock:
+            _failed_at = _now()
         if table is None:
             raise
         logger.warning("Refreshing LiteLLM prices failed, keeping the old table", exc_info=True)
         return table
     with _lock:
         _table = new_table
+        _failed_at = None
     return new_table
 
 
