@@ -118,6 +118,8 @@ for model in models[:5]:
 
 Providers read their API keys from the usual environment variables
 (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `GEMINI_API_KEY`, ...).
+`providers=["models.dev"]` needs no key: it lists the models of all providers known to
+[models.dev](https://models.dev).
 A synchronous variant is available as `tokonomics.model_discovery.get_all_models_sync`.
 
 ### Token counting
@@ -139,7 +141,7 @@ Responses are cached locally (24 hours by default).
 
 ## Requirements
 
-- Python 3.13+
+- Python 3.14+
 
 ## Documentation
 
