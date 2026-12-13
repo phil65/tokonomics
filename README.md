@@ -22,6 +22,12 @@
 [![Package status](https://codecov.io/gh/phil65/tokonomics/branch/main/graph/badge.svg)](https://codecov.io/gh/phil65/tokonomics/)
 [![PyUp](https://pyup.io/repos/github/phil65/tokonomics/shield.svg)](https://pyup.io/repos/github/phil65/tokonomics/)
 
+> [!NOTE]
+> tokonomics is no longer developed. 1.5.x stays on PyPI and keeps working.
+> - Costs: use [genai-prices](https://github.com/pydantic/genai-prices).
+> - Available models: read [models.dev](https://models.dev) (`https://models.dev/api.json`).
+> - Token counts: use [tiktoken](https://github.com/openai/tiktoken).
+
 [Read the documentation!](https://phil65.github.io/tokonomics/)
 
 
